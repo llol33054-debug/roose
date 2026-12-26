@@ -1,1 +1,95 @@
-
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Я люблю тебя</title>
+<script src="https://telegram.org"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#050204;overflow:hidden;height:100vh;width:100vw;font-family:'Courier New',monospace;user-select:none}
+canvas{display:block}
+#c{position:fixed;top:18px;right:22px;color:rgba(255,80,110,.5);font-size:14px;letter-spacing:2px;pointer-events:none;transition:opacity .5s}
+#h{position:fixed;bottom:24px;width:100%;text-align:center;color:rgba(255,150,170,.45);font-size:12px;opacity:0;transition:opacity 1.5s;pointer-events:none}
+</style>
+</head>
+<body>
+<div id="c">1 / 10</div>
+<div id="h">нажми на экран, чтобы повторить</div>
+<canvas id="cv"></canvas>
+<script>
+if(window.Telegram&&window.Telegram.WebApp){const tg=window.Telegram.WebApp;tg.expand();tg.setHeaderColor('#050204');tg.setBackgroundColor('#050204')}
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d'),cEl=document.getElementById('c'),hEl=document.getElementById('h');
+const PH="я люблю тебя",LINES=["я люблю тебя","не скучай"],TOTAL=10,fs=11,cw=7,lh=12;
+let W,H,cols,rows,t0=performance.now(),st='B',pts=[],fl=0,fa=0;
+function rsz(){W=cv.width=innerWidth;H=cv.height=innerHeight;cols=Math.floor(W/cw);rows=Math.floor(H/lh)}
+addEventListener('resize',rsz);rsz();
+function colAt(nx,ny,b){
+  const r=Math.hypot(nx,ny);if(r>1.25||r<.03)return null;
+  const th=Math.atan2(ny,nx),pc=Math.sin(th*6-r*3.8*b),sc=Math.sin(th*12+r*5.2*b+.6);
+  const mP=.28+.62*b,mS=.35+.85*b,isP=r<mP&&pc>(.58-.15*(1-r)),isS=r<mS&&sc>.91;
+  if(isS&&r>mS*.86)return'rgb(255,210,190)';
+  if(isP){const i=.45+.55*(1-r/mP)*pc;return`rgb(${150+i*105|0},${10+Math.pow(i,3)*70|0},${30+Math.pow(i,2.5)*85|0})`}
+  if(isS){const f=1-(r/mS)*.4;return`rgb(${245*f|0},${65*f|0},${95*f|0})`}
+  return null
+}
+function boom(){
+  st='E';fl=1;cEl.style.opacity='0';pts=[];
+  const sc=Math.min(W,H)*.42,cx=W/2,cy=H/2;let idx=0;
+  for(let y=0;y<rows;y++){
+    const py=y*lh,ny=(py-cy)/sc;
+    for(let x=0;x<cols;x++){
+      const px=x*cw,nx=(px-cx)/sc,ch=PH[idx++%PH.length];
+      if(ch===' ')continue;
+      const c=colAt(nx,ny,1);
+      if(c){
+        const a=Math.atan2(py-cy,px-cx)+(Math.random()-.5)*.5,sp=(2.5+Math.random()*9.5)*(.6+Math.hypot(px-cx,py-cy)/sc);
+        pts.push({x:px,y:py,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-1.5,ch,c,a:1,d:.008+Math.random()*.012})
+      }
+    }
+  }
+  for(let i=0;i<90;i++){const a=Math.random()*6.283,sp=1+Math.random()*12;pts.push({x:cx,y:cy,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,ch:'♥',c:i%2?'#ff99aa':'#ff3355',a:1,d:.01+Math.random()*.015})}
+  setTimeout(()=>hEl.style.opacity='1',2500)
+}
+function loop(now){
+  ctx.fillStyle='#050204';ctx.fillRect(0,0,W,H);
+  if(st==='B'){
+    const cyc=(now-t0)/1450;
+    if(cyc>=TOTAL)boom();
+    else{
+      cEl.textContent=`${Math.floor(cyc)+1} / ${TOTAL}`;
+      const b=.58-.42*Math.cos((cyc%1)*6.2832),sc=Math.min(W,H)*.42,cx=W/2,cy=H/2;let idx=0;
+      ctx.font=`bold ${fs}px "Courier New",monospace`;ctx.textBaseline='top';
+      for(let y=0;y<rows;y++){
+        const py=y*lh,ny=(py-cy)/sc;
+        for(let x=0;x<cols;x++){
+          const px=x*cw,nx=(px-cx)/sc,ch=PH[idx++%PH.length];
+          if(ch===' ')continue;
+          const c=colAt(nx,ny,b);if(c){ctx.fillStyle=c;ctx.fillText(ch,px,py)}
+        }
+      }
+    }
+  }else{
+    ctx.font=`bold ${fs}px "Courier New",monospace`;ctx.textBaseline='top';
+    for(let i=pts.length-1;i>=0;i--){
+      const p=pts[i];p.x+=p.vx;p.y+=p.vy;p.vy+=.08;p.vx*=.985;p.vy*=.985;p.a-=p.d;
+      if(p.a<=0){pts.splice(i,1);continue}
+      ctx.globalAlpha=p.a;ctx.fillStyle=p.c;ctx.fillText(p.ch,p.x,p.y)
+    }
+    ctx.globalAlpha=1;
+    if(fl>0){ctx.fillStyle=`rgba(255,190,210,${fl})`;ctx.fillRect(0,0,W,H);fl-=.04}
+    if(fa<1)fa+=.015;
+    ctx.save();ctx.globalAlpha=Math.min(1,fa);
+    const mfs=Math.max(22,Math.min(W*.068,44));
+    ctx.font=`bold ${mfs}px "Courier New",monospace`;ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.shadowColor='#ff1e42';ctx.shadowBlur=22;ctx.fillStyle='#ffe6ec';
+    ctx.fillText(LINES[0],W/2,H/2-mfs*.72);ctx.fillText(LINES[1],W/2,H/2+mfs*.72);
+    ctx.restore()
+  }
+  requestAnimationFrame(loop)
+}
+addEventListener('click',()=>{if(st==='E'){st='B';t0=performance.now();fa=0;fl=0;pts=[];cEl.style.opacity='1';hEl.style.opacity='0'}});
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
