@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Для тебя</title>
+    <script src="https://telegram.org"></script>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #050508;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            font-family: 'Courier New', Courier, monospace;
+        }
+        canvas {
+            display: block;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="canvas"></canvas>
+
+    <script>
+        // Инициализация Telegram Web App (разворачиваем на весь экран)
+        const tg = window.Telegram.WebApp;
+        tg.expand();
+        tg.setHeaderColor('#050508');
+        tg.setBackgroundColor('#050508');
+
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+
+        const PHRASE = "для тебя";
+        let width, height, cols, rows;
+        const fontSize = 11;
+        const charWidth = 7;
+        const lineHeight = 12;
+
+        function resize() {
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = window.innerHeight;
+            cols = Math.floor(width / charWidth);
+            rows = Math.floor(height / lineHeight);
+        }
+
+        window.addEventListener('resize', resize);
+        resize();
+
+        let t = 0;
+
+        function draw() {
+            ctx.fillStyle = '#050508';
+            ctx.fillRect(0, 0, width, height);
+            ctx.font = `bold ${fontSize}px "Courier New", monospace`;
+            ctx.textBaseline = 'top';
+
+            const scale = Math.min(width, height) * 0.42;
+            const centerX = width / 2;
+            const centerY = height / 2;
+
+            let charIndex = 0;
+
+            for (let y = 0; y < rows; y++) {
+                const py = y * lineHeight;
+                const ny = (py - centerY) / scale;
+
+                for (let x = 0; x < cols; x++) {
+                    const px = x * charWidth;
+                    const nx = (px - centerX) / scale;
+
+                    const ch = PHRASE[charIndex % PHRASE.length];
+                    charIndex++;
+
+                    if (ch === ' ') continue;
+
+                    const r = Math.hypot(nx, ny);
+                    if (r > 1.1) continue;
+
+                    const theta = Math.atan2(ny, nx);
+                    const bloom = 0.85 + 0.15 * Math.sin(t * 2.0);
+                    const rScaled = r / bloom;
+
+                    const petals = Math.sin(5 * theta + rScaled * 6.5 - t * 1.5);
+                    const innerFolds = Math.cos(3 * theta - rScaled * 8.0 + t);
+                    const shape = rScaled - 0.14 * petals - 0.07 * innerFolds;
+
+                    if (shape < 0.88) {
+                        let shade = (petals + innerFolds + 2) / 4;
+                        shade = Math.max(0.1, Math.min(1.0, shade * (1.15 - rScaled * 0.4)));
+
+                        const red = Math.floor(100 + shade * 155);
+                        const green = Math.floor(15 + Math.pow(shade, 2.5) * 140);
+                        const blue = Math.floor(45 + Math.pow(shade, 2.0) * 145);
+
+                        ctx.fillStyle = `rgb(${red}, ${green}, ${blue})`;
+                        ctx.fillText(ch, px, py);
+                    }
+                }
+            }
+
+            t += 0.04;
+            requestAnimationFrame(draw);
+        }
+
+        draw();
+    </script>
+</body>
+</html>
