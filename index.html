@@ -3,43 +3,81 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Для тебя</title>
+    <title>Я люблю тебя</title>
     <script src="https://telegram.org"></script>
     <style>
-        body {
+        * {
             margin: 0;
             padding: 0;
-            background-color: #050508;
+            box-sizing: border-box;
+        }
+        body {
+            background-color: #050204;
             overflow: hidden;
-            display: flex;
-            justify-content: center;
-            align-items: center;
             height: 100vh;
+            width: 100vw;
             font-family: 'Courier New', Courier, monospace;
+            user-select: none;
+            -webkit-user-select: none;
         }
         canvas {
             display: block;
         }
+        #counter {
+            position: fixed;
+            top: 18px;
+            right: 22px;
+            color: rgba(255, 80, 110, 0.45);
+            font-size: 14px;
+            letter-spacing: 2px;
+            pointer-events: none;
+            transition: opacity 0.5s;
+        }
+        #restart-hint {
+            position: fixed;
+            bottom: 24px;
+            width: 100%;
+            text-align: center;
+            color: rgba(255, 150, 170, 0.4);
+            font-size: 12px;
+            opacity: 0;
+            transition: opacity 1.5s;
+            pointer-events: none;
+        }
     </style>
 </head>
 <body>
+    <div id="counter">1 / 10</div>
+    <div id="restart-hint">нажми на экран, чтобы повторить</div>
     <canvas id="canvas"></canvas>
 
     <script>
-        // Инициализация Telegram Web App (разворачиваем на весь экран)
-        const tg = window.Telegram.WebApp;
-        tg.expand();
-        tg.setHeaderColor('#050508');
-        tg.setBackgroundColor('#050508');
+        if (window.Telegram && window.Telegram.WebApp) {
+            const tg = window.Telegram.WebApp;
+            tg.expand();
+            tg.setHeaderColor('#050204');
+            tg.setBackgroundColor('#050204');
+        }
 
         const canvas = document.getElementById('canvas');
         const ctx = canvas.getContext('2d');
+        const counterEl = document.getElementById('counter');
+        const hintEl = document.getElementById('restart-hint');
 
-        const PHRASE = "для тебя";
+        const PHRASE = "я люблю тебя";
+        const FINAL_LINES = ["я люблю тебя", "не скучай"];
+        const TOTAL_BLOOMS = 10;
+
         let width, height, cols, rows;
         const fontSize = 11;
         const charWidth = 7;
         const lineHeight = 12;
+
+        let startTime = performance.now();
+        let state = 'BLOOMING'; // 'BLOOMING' или 'EXPLODED'
+        let particles = [];
+        let flashAlpha = 0;
+        let finalTextAlpha = 0;
 
         function resize() {
             width = canvas.width = window.innerWidth;
@@ -51,18 +89,63 @@
         window.addEventListener('resize', resize);
         resize();
 
-        let t = 0;
+        // Функция оценки точки паучьей лилии (возвращает яркость или null)
+        function getSpiderLilyColor(nx, ny, bloom) {
+            const r = Math.hypot(nx, ny);
+            if (r > 1.25 || r < 0.03) return null;
 
-        function draw() {
-            ctx.fillStyle = '#050508';
-            ctx.fillRect(0, 0, width, height);
-            ctx.font = `bold ${fontSize}px "Courier New", monospace`;
-            ctx.textBaseline = 'top';
+            const theta = Math.atan2(ny, nx);
+            const numPetals = 6;
+
+            // Закручивание кончиков лепестков и длинных тычинок
+            const petalCurl = Math.sin(theta * numPetals - r * 3.8 * bloom);
+            const stamenCurl = Math.sin(theta * numPetals * 2 + r * 5.2 * bloom + 0.6);
+
+            // Максимальный радиус лепестков и тычинок зависит от фазы раскрытия (bloom)
+            const maxPetalR = 0.28 + 0.62 * bloom;
+            const maxStamenR = 0.35 + 0.85 * bloom;
+
+            // Узкие изогнутые лепестки ликориса
+            const isPetal = r < maxPetalR && petalCurl > (0.58 - 0.15 * (1 - r));
+
+            // Тонкие длинные тычинки, выходящие за пределы лепестков
+            const isStamen = r < maxStamenR && stamenCurl > 0.91;
+
+            // Пыльники (светлые кончики на концах тычинок)
+            const isAnther = isStamen && r > maxStamenR * 0.86;
+
+            if (isAnther) {
+                return { r: 255, g: 210, b: 190 }; // Яркий светло-розовый/золотистый блик
+            }
+            if (isPetal) {
+                const intensity = 0.45 + 0.55 * (1 - r / maxPetalR) * petalCurl;
+                const red = Math.floor(150 + intensity * 105);
+                const green = Math.floor(10 + Math.pow(intensity, 3) * 70);
+                const blue = Math.floor(30 + Math.pow(intensity, 2.5) * 85);
+                return { r: red, g: green, b: blue };
+            }
+            if (isStamen) {
+                const fade = 1 - (r / maxStamenR) * 0.4;
+                return {
+                    r: Math.floor(245 * fade),
+                    g: Math.floor(65 * fade),
+                    b: Math.floor(95 * fade)
+                };
+            }
+
+            return null;
+        }
+
+        // Собираем все видимые буквы лилии в частицы для взрыва
+        function triggerExplosion(bloom) {
+            state = 'EXPLODED';
+            flashAlpha = 1.0;
+            counterEl.style.opacity = '0';
+            particles = [];
 
             const scale = Math.min(width, height) * 0.42;
             const centerX = width / 2;
             const centerY = height / 2;
-
             let charIndex = 0;
 
             for (let y = 0; y < rows; y++) {
@@ -78,36 +161,109 @@
 
                     if (ch === ' ') continue;
 
-                    const r = Math.hypot(nx, ny);
-                    if (r > 1.1) continue;
+                    const col = getSpiderLilyColor(nx, ny, bloom);
+                    if (col) {
+                        const angle = Math.atan2(py - centerY, px - centerX) + (Math.random() - 0.5) * 0.5;
+                        const dist = Math.hypot(px - centerX, py - centerY);
+                        const speed = (2.5 + Math.random() * 9.5) * (0.6 + dist / scale);
 
-                    const theta = Math.atan2(ny, nx);
-                    const bloom = 0.85 + 0.15 * Math.sin(t * 2.0);
-                    const rScaled = r / bloom;
-
-                    const petals = Math.sin(5 * theta + rScaled * 6.5 - t * 1.5);
-                    const innerFolds = Math.cos(3 * theta - rScaled * 8.0 + t);
-                    const shape = rScaled - 0.14 * petals - 0.07 * innerFolds;
-
-                    if (shape < 0.88) {
-                        let shade = (petals + innerFolds + 2) / 4;
-                        shade = Math.max(0.1, Math.min(1.0, shade * (1.15 - rScaled * 0.4)));
-
-                        const red = Math.floor(100 + shade * 155);
-                        const green = Math.floor(15 + Math.pow(shade, 2.5) * 140);
-                        const blue = Math.floor(45 + Math.pow(shade, 2.0) * 145);
-
-                        ctx.fillStyle = `rgb(${red}, ${green}, ${blue})`;
-                        ctx.fillText(ch, px, py);
+                        particles.push({
+                            x: px,
+                            y: py,
+                            vx: Math.cos(angle) * speed,
+                            vy: Math.sin(angle) * speed - 1.5,
+                            ch: ch,
+                            color: `rgb(${col.r}, ${col.g}, ${col.b})`,
+                            alpha: 1.0,
+                            decay: 0.008 + Math.random() * 0.012
+                        });
                     }
                 }
             }
 
-            t += 0.04;
-            requestAnimationFrame(draw);
+            // Добавляем дополнительные искры для красоты взрыва
+            for (let i = 0; i < 90; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = 1 + Math.random() * 12;
+                particles.push({
+                    x: centerX,
+                    y: centerY,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    ch: '♥',
+                    color: i % 2 === 0 ? '#ff3355' : '#ff99aa',
+                    alpha: 1.0,
+                    decay: 0.01 + Math.random() * 0.015
+                });
+            }
+
+            setTimeout(() => {
+                hintEl.style.opacity = '1';
+            }, 2500);
         }
 
-        draw();
-    </script>
-</body>
-</html>
+        function draw(now) {
+            ctx.fillStyle = '#050204';
+            ctx.fillRect(0, 0, width, height);
+
+            if (state === 'BLOOMING') {
+                const elapsed = (now - startTime) / 1000;
+                const cycleDuration = 1.45; // Длительность одного открытия (сек)
+                const totalCycles = elapsed / cycleDuration;
+
+                if (totalCycles >= TOTAL_BLOOMS) {
+                    // В момент 10-го максимального раскрытия запускаем взрыв
+                    triggerExplosion(1.0);
+                } else {
+                    const currentCount = Math.floor(totalCycles) + 1;
+                    counterEl.textContent = `${currentCount} / ${TOTAL_BLOOMS}`;
+
+                    // Плавная синусоида от 0.15 (бутон) до 1.0 (полное раскрытие)
+                    const phase = (totalCycles % 1) * Math.PI * 2;
+                    const bloom = 0.58 - 0.42 * Math.cos(phase);
+
+                    ctx.font = `bold ${fontSize}px "Courier New", monospace`;
+                    ctx.textBaseline = 'top';
+
+                    const scale = Math.min(width, height) * 0.42;
+                    const centerX = width / 2;
+                    const centerY = height / 2;
+                    let charIndex = 0;
+
+                    for (let y = 0; y < rows; y++) {
+                        const py = y * lineHeight;
+                        const ny = (py - centerY) / scale;
+
+                        for (let x = 0; x < cols; x++) {
+                            const px = x * charWidth;
+                            const nx = (px - centerX) / scale;
+
+                            const ch = PHRASE[charIndex % PHRASE.length];
+                            charIndex++;
+
+                            if (ch === ' ') continue;
+
+                            const col = getSpiderLilyColor(nx, ny, bloom);
+                            if (col) {
+                                ctx.fillStyle = `rgb(${col.r}, ${col.g}, ${col.b})`;
+                                ctx.fillText(ch, px, py);
+                            }
+                        }
+                    }
+                }
+            } else if (state === 'EXPLODED') {
+                // Отрисовка разлетающихся букв-частиц
+                ctx.font = `bold ${fontSize}px "Courier New", monospace`;
+                ctx.textBaseline = 'top';
+
+                for (let i = particles.length - 1; i >= 0; i--) {
+                    const p = particles[i];
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.vy += 0.08; // Лёгкая гравитация
+                    p.vx *= 0.985; // Сопротивление воздуха
+                    p.vy *= 0.985;
+                    p.alpha -= p.decay;
+
+                    if (p.alpha <= 0) {
+                        particles.splice(i, 1);
